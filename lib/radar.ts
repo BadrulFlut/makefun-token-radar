@@ -152,14 +152,19 @@ export function chainCost(chain: string): { gas: number; bridge_min: number; lab
   return { gas: 0.5, bridge_min: 15, label: chain };
 }
 
-/** The chain to farm on: the cheapest of the first three the protocol's TVL sits on. */
+/** The chain to farm on: where most of the TVL sits (DefiLlama lists it first), unless gas there costs
+ *  $1 or more and another of the first three chains is cheaper. */
 export function farmChain(p: Protocol): string {
   const top = p.chains.slice(0, 3);
   if (top.length === 0) return 'Ethereum';
+  if (chainCost(top[0]!).gas < 1) return top[0]!;
   return [...top].sort((a, b) => chainCost(a).gas - chainCost(b).gas || top.indexOf(a) - top.indexOf(b))[0]!;
 }
 
 export interface Step { do: string; cost: string; time: string }
+
+/** What a whole plan costs in fees and attention, for the board's cost column. */
+export interface PlanCost { fees_usd: number; setup_min: number; weekly_min: number; days: number }
 
 const usd = (n: number): string => (n < 1 ? `$${n.toFixed(2)}` : `$${Math.round(n).toLocaleString('en-US')}`);
 
@@ -184,7 +189,7 @@ function coreAction(p: Protocol, chain: string, dep: number): { act: string; txs
 }
 
 /** A protocol's farm plan: concrete steps, each with what it costs and how long it takes. */
-export function farmPlan(p: Protocol, chain: string, dropPer1k: number): Step[] {
+export function farmPlan(p: Protocol, chain: string, dropPer1k: number): { steps: Step[]; cost: PlanCost } {
   const dep = PARAMS.deposit_usd;
   const cc = chainCost(chain);
   const { act, txs, risk } = coreAction(p, chain, dep);
@@ -192,7 +197,9 @@ export function farmPlan(p: Protocol, chain: string, dropPer1k: number): Step[] 
   const bridge = cc.bridge_min === 0
     ? { do: `Fund a fresh wallet on ${cc.label} with ${usd(dep)} USDC plus gas; keep this wallet for ${p.name} only so its activity is easy to prove.`, cost: `${usd(cc.gas)} gas`, time: '10 min' }
     : { do: `Fund a fresh wallet with ${usd(dep)} USDC and bridge it to ${cc.label} with the chain's canonical bridge or a large aggregator; keep this wallet for ${p.name} only.`, cost: `${usd(cc.gas + 1.5)} bridge fee and gas`, time: `${cc.bridge_min} min` };
-  return [
+  const fees = (cc.bridge_min === 0 ? cc.gas : cc.gas + 1.5) + txs * cc.gas + weekly * cc.gas + 2 * cc.gas + cc.gas;
+  const cost: PlanCost = { fees_usd: Math.round(fees * 100) / 100, setup_min: (cc.bridge_min || 10) + 10 + txs * 3 + 5, weekly_min: 5, days: PARAMS.hold_days };
+  const steps: Step[] = [
     bridge,
     { do: act, cost: `${usd(txs * cc.gas)} gas for ${txs} transactions; ${usd(dep)} capital at risk of ${risk}`, time: `${10 + txs * 3} min` },
     { do: `Open ${p.name}'s points or rewards page from its official app and confirm the wallet shows a balance within 48 hours; if no points program exists, note the deposit date as your proof of early use.`, cost: 'free', time: '5 min, then a 48 h check' },
@@ -201,6 +208,7 @@ export function farmPlan(p: Protocol, chain: string, dropPer1k: number): Step[] 
     { do: `Hold ${PARAMS.hold_days} days. At today's figures that is worth about ${usd(dropPer1k)} per $1,000 deposited if ${Math.round(PARAMS.drop_share * 100)}% of the implied value is dropped over a ${PARAMS.season_days}-day season.`, cost: 'capital locked; yield earned on top', time: `${PARAMS.hold_days} days` },
     { do: `At token launch claim only from the link on ${p.name}'s official site or account, record the claim value for tax, and decide to hold or sell within the first week.`, cost: `${usd(cc.gas)} gas`, time: '20 min' },
   ];
+  return { steps, cost };
 }
 
 export const stepText = (s: Step): string => `${s.do} Cost: ${s.cost}. Time: ${s.time}.`.slice(0, 600);
@@ -222,6 +230,7 @@ export interface Row {
   implied_to_tvl: number;
   drop_per_1k_usd: number;
   farm_chain: string;
+  plan_cost: PlanCost;
   model: { category_multiple: number; comps: number; momentum: number; runway: number; structure: number; reach: number };
   farm_steps: string[];
   plan: Step[];
@@ -254,12 +263,12 @@ export function buildRadar(s: Snapshot) {
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : 1));
   const rows: Row[] = scored.map((x, i) => {
     const chain = farmChain(x.p);
-    const plan = farmPlan(x.p, chain, x.dropPer1k);
+    const { steps: plan, cost } = farmPlan(x.p, chain, x.dropPer1k);
     return {
       rank: i + 1, slug: x.p.slug, name: x.p.name, category: x.p.category, chains: x.p.chains, tvl_usd: x.p.tvl_usd,
       change_7d: x.p.change_7d, listed_at: x.p.listed_at, age_days: x.age, watchlist: watch.has(x.p.slug), token_status: 'pre-token',
       derivative: x.deriv, implied_value_usd: x.implied, implied_to_tvl: r4(x.implied / x.p.tvl_usd), drop_per_1k_usd: x.dropPer1k,
-      farm_chain: chain, model: x.m, farm_steps: plan.map(stepText), plan,
+      farm_chain: chain, plan_cost: cost, model: x.m, farm_steps: plan.map(stepText), plan,
     };
   });
   const live: Live[] = s.protocols

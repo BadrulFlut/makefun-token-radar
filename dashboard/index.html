@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Radar: pre-token protocols priced against the tokens that trade</title>
+<link rel="stylesheet" href="radar.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="sweep" aria-hidden="true"></span><div><h1>Token Radar</h1><p id="sub">Loading the snapshot</p></div></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="radar" aria-selected="true">Radar</button>
+    <button role="tab" data-tab="comps">Traded comps</button>
+    <button role="tab" data-tab="model">Model</button>
+  </nav>
+</header>
+<section id="kpis" class="kpis" aria-label="Headline figures"></section>
+<main>
+  <section id="radar" class="view">
+    <form id="filters" class="filters" autocomplete="off">
+      <input id="q" type="search" placeholder="Search protocol or slug" aria-label="Search">
+      <div class="chips" role="group" aria-label="Tier">
+        <button type="button" data-tier="all">All pre-token</button>
+        <button type="button" data-tier="watch">Watchlist</button>
+        <button type="button" data-tier="early">Below the floor</button>
+        <button type="button" data-tier="product">Products of traded tokens</button>
+      </div>
+      <select id="cat" aria-label="Category"></select>
+      <select id="chain" aria-label="Chain"></select>
+      <select id="tvl" aria-label="Minimum TVL">
+        <option value="0">Any TVL</option><option value="10000000">TVL from $10M</option>
+        <option value="50000000">TVL from $50M</option><option value="250000000">TVL from $250M</option>
+      </select>
+      <label class="tick"><input id="up" type="checkbox"> Growing this week</label>
+      <button type="button" id="reset" class="ghost">Reset</button>
+    </form>
+    <p id="count" class="count" aria-live="polite"></p>
+    <div class="tablewrap"><table id="board"><thead></thead><tbody></tbody></table></div>
+  </section>
+  <section id="comps" class="view" hidden></section>
+  <section id="model" class="view" hidden></section>
+</main>
+<aside id="detail" class="detail" hidden aria-labelledby="d-name"></aside>
+<footer class="foot">Implied values are this board's own estimate of what a token would be worth if the record stayed as it is; they do not say whether or when a token is issued. DefiLlama records no token for these protocols, which is not proof that none exists.</footer>
+<script src="../data.js"></script>
+<script src="radar.js"></script>
+</body>
+</html>
